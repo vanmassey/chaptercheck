@@ -1,0 +1,49 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../lib/chapter_check"
+
+USAGE = <<~TEXT
+  Usage: ruby exe/chaptercheck [--duration HH:MM:SS] FILE
+
+  Validate and format timestamped audio or video chapters.
+  Use FILE '-' to read from standard input.
+TEXT
+
+args = ARGV.dup
+if args.include?("--help") || args.include?("-h")
+  puts USAGE
+  exit 0
+end
+
+duration = nil
+if (index = args.index("--duration"))
+  unless args[index + 1]
+    warn "Missing value after --duration."
+    warn USAGE
+    exit 2
+  end
+  duration = args[index + 1]
+  args.slice!(index, 2)
+end
+
+if args.length != 1 || args[0].start_with?("-") && args[0] != "-"
+  warn USAGE
+  exit 2
+end
+
+begin
+  input = args[0] == "-" ? $stdin.read : File.read(args[0], encoding: "utf-8")
+  chapters = ChapterCheck.parse(input, duration:)
+  puts ChapterCheck.format(chapters)
+rescue ChapterCheck::ValidationError => error
+  warn "Chapter list has problems:"
+  error.errors.each { |message| warn "- #{message}" }
+  exit 1
+rescue ArgumentError => error
+  warn "Invalid duration: #{error.message}"
+  exit 2
+rescue SystemCallError => error
+  warn "Could not read input: #{error.message}"
+  exit 2
+end
